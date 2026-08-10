@@ -2,6 +2,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type KeyboardEvent,
 } from 'react';
@@ -119,11 +120,26 @@ export default function UsageCalendar({
       : []
   )), [cells]);
   const activeDayCount = days.filter((day) => day.total_tokens > 0).length;
+  const defaultFocusDate = cells.at(-1)?.dateKey ?? '';
+  const [focusDateKey, setFocusDateKey] = useState(
+    selectedDate || defaultFocusDate,
+  );
+
+  useEffect(() => {
+    if (selectedDate) {
+      setFocusDateKey(selectedDate);
+      return;
+    }
+    if (!cells.some((cell) => cell.dateKey === focusDateKey)) {
+      setFocusDateKey(defaultFocusDate);
+    }
+  }, [cells, defaultFocusDate, focusDateKey, selectedDate]);
 
   useEffect(() => {
     const container = scrollRef.current;
+    const targetDateKey = selectedDate || focusDateKey;
     const target = container?.querySelector<HTMLButtonElement>(
-      `button[data-date="${selectedDate}"]`,
+      `button[data-date="${targetDateKey}"]`,
     );
     if (!container || !target) {
       return;
@@ -142,7 +158,7 @@ export default function UsageCalendar({
       0,
       Math.min(centeredLeft, latestUsefulLeft),
     );
-  }, [days, selectedDate, todayDate, year]);
+  }, [days, focusDateKey, selectedDate, todayDate, year]);
 
   const focusDate = (
     event: KeyboardEvent<HTMLButtonElement>,
@@ -174,7 +190,10 @@ export default function UsageCalendar({
       return;
     }
     target.focus();
-    onSelectDate(nextDateKey);
+    setFocusDateKey(nextDateKey);
+    if (nextDateKey !== selectedDate) {
+      onSelectDate(nextDateKey);
+    }
   };
 
   const gridStyle = {
@@ -235,6 +254,9 @@ export default function UsageCalendar({
                   const requests = cell.usage?.event_count ?? 0;
                   const level = usageIntensityLevel(tokens);
                   const isSelected = cell.dateKey === selectedDate;
+                  const isFocusable = cell.dateKey === (
+                    selectedDate || focusDateKey
+                  );
                   return (
                     <button
                       type="button"
@@ -242,7 +264,7 @@ export default function UsageCalendar({
                         isSelected ? ' is-selected' : ''
                       }`}
                       role="gridcell"
-                      tabIndex={isSelected ? 0 : -1}
+                      tabIndex={isFocusable ? 0 : -1}
                       data-date={cell.dateKey}
                       aria-selected={isSelected}
                       aria-label={`${cell.dateKey}，${formatTokenCount(tokens)} Tokens，${
@@ -251,7 +273,11 @@ export default function UsageCalendar({
                       title={`${formatTokenCount(tokens)} Tokens · ${
                         formatTokenCount(requests)
                       } 次请求`}
-                      onClick={() => onSelectDate(cell.dateKey)}
+                      onClick={() => {
+                        setFocusDateKey(cell.dateKey);
+                        onSelectDate(cell.dateKey);
+                      }}
+                      onFocus={() => setFocusDateKey(cell.dateKey)}
                       onKeyDown={(event) => focusDate(event, cell.dateKey)}
                       key={cell.dateKey}
                     />

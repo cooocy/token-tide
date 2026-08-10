@@ -381,6 +381,7 @@ export default function TokenUsagePage() {
   const summaryDataKey = useRef<string | null>(null);
   const calendarDataKey = useRef<string | null>(null);
   const calendarDayDataKey = useRef<string | null>(null);
+  const calendarSelectionDataKey = useRef<string | null>(null);
   const toolSegmentsRef = useRef<HTMLDivElement | null>(null);
   const activeToolButtonRef = useRef<HTMLButtonElement | null>(null);
   const summaryQueryKey = `${period}:${tool}`;
@@ -633,13 +634,11 @@ export default function TokenUsagePage() {
       view !== 'calendar'
       || calendarDataKey.current !== calendarQueryKey
       || !calendar
-      || (
-        selectedCalendarDate >= calendar.start_date
-        && selectedCalendarDate <= calendar.end_date
-      )
+      || calendarSelectionDataKey.current === calendarQueryKey
     ) {
       return;
     }
+    calendarSelectionDataKey.current = calendarQueryKey;
     const defaultDate = calendarYear === currentYear
       ? todayDate
       : [...calendar.days].reverse().find(
@@ -768,12 +767,11 @@ export default function TokenUsagePage() {
   };
 
   const selectCalendarDate = (dateKey: string): void => {
-    if (dateKey === selectedCalendarDate) {
-      return;
-    }
     calendarDayRequestId.current += 1;
     calendarDayDataKey.current = null;
-    setSelectedCalendarDate(dateKey);
+    setSelectedCalendarDate(
+      dateKey === selectedCalendarDate ? '' : dateKey,
+    );
     setCalendarDaySummary(null);
     setCalendarDayError(null);
     setCalendarDayLoading(false);
@@ -1175,12 +1173,19 @@ export default function TokenUsagePage() {
                         {formatCalendarDay(selectedCalendarDate)}
                       </h2>
                     </div>
-                    <span className={`is-level-${selectedCalendarLevel}`}>
-                      第 {selectedCalendarLevel} 档 · {
-                        usageIntensityLabel(
-                          selectedCalendarDay?.total_tokens ?? 0,
-                        )
-                      }
+                    <span
+                      className={`usage-calendar-day-intensity is-level-${
+                        selectedCalendarLevel
+                      }`}
+                    >
+                      <i aria-hidden="true" />
+                      <span>
+                        第 {selectedCalendarLevel} 档 · {
+                          usageIntensityLabel(
+                            selectedCalendarDay?.total_tokens ?? 0,
+                          )
+                        }
+                      </span>
                     </span>
                   </div>
 
