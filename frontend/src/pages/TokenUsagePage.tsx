@@ -187,12 +187,10 @@ function selectedDayRange(
 
 function formatCalendarDay(dateKey: string): string {
   const [year, month, day] = dateKey.split('-').map(Number);
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
+  const weekday = new Intl.DateTimeFormat('zh-CN', {
     weekday: 'short',
   }).format(new Date(year, month - 1, day));
+  return `${year} 年 ${month} 月 ${day} 日 ${weekday}`;
 }
 
 function toolDistribution(

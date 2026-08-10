@@ -221,17 +221,12 @@ export default function UsageCalendar({
         <div className="usage-calendar-heading">
           <div>
             <p className="section-kicker">CONTRIBUTION CALENDAR</p>
-            <h2 id="usage-calendar-title">{year} 使用日历</h2>
+            <h2 id="usage-calendar-title">最近一年</h2>
           </div>
           <span>{activeDayCount} 个活跃日</span>
         </div>
 
         <div className="usage-calendar-frame">
-          <div className="usage-calendar-weekdays" aria-hidden="true">
-            {['', '一', '', '三', '', '五', ''].map((label, index) => (
-              <span key={`${label}-${index}`}>{label}</span>
-            ))}
-          </div>
           <div className="usage-calendar-scroll" ref={scrollRef}>
             <div className="usage-calendar-content" style={gridStyle}>
               <div className="usage-calendar-months" aria-hidden="true">
