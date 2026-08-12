@@ -185,7 +185,7 @@ export default function ProviderHistoryPage() {
   return (
     <main className="app-shell history-page" aria-busy={loading}>
       <header className="history-header">
-        <Link className="back-link" to="/" aria-label="返回余额看板">
+        <Link className="back-link" to="/balances" aria-label="返回余额看板">
           <BackIcon />
         </Link>
         <div className="history-provider">

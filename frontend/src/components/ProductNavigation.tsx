@@ -1,8 +1,8 @@
 import { NavLink } from 'react-router-dom';
 
 const ENTRIES = [
-  { to: '/', label: '余额看板', end: true },
   { to: '/usage', label: 'Token 用量', end: false },
+  { to: '/balances', label: '余额看板', end: true },
 ] as const;
 
 export default function ProductNavigation() {
