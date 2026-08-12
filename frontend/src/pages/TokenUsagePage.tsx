@@ -875,7 +875,7 @@ export default function TokenUsagePage() {
           <div className="usage-filter-panel" aria-label="使用量筛选">
             <div className="usage-filter-row">
               <span>时间</span>
-              <div className="usage-segments is-grid is-periods">
+              <div className="usage-segments usage-text-selector is-grid is-periods">
                 {PERIODS.map((item) => (
                   <button
                     type="button"
@@ -892,7 +892,7 @@ export default function TokenUsagePage() {
             <div className="usage-filter-row">
               <span>工具</span>
               <div
-                className="usage-segments is-grid is-tools"
+                className="usage-segments usage-text-selector is-grid is-tools"
                 ref={toolSegmentsRef}
               >
                 {TOOLS.map((item) => (

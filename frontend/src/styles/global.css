@@ -1170,6 +1170,49 @@ svg {
   padding-left: 3px;
 }
 
+.usage-text-selector button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+  font-family: var(--data-font);
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.usage-text-selector button:hover {
+  color: var(--mist);
+}
+
+.usage-text-selector button:focus-visible {
+  outline: 2px solid rgba(50, 214, 197, 0.72);
+  outline-offset: 2px;
+}
+
+.usage-text-selector button.is-active {
+  border-color: transparent;
+  color: var(--foam);
+  background: transparent;
+}
+
+.usage-text-selector button.is-active::after {
+  position: absolute;
+  top: calc(50% + 8px);
+  left: 50%;
+  width: 16px;
+  height: 1px;
+  transform: translateX(-50%);
+  background: var(--current);
+  content: "";
+}
+
 .usage-message {
   margin-top: 14px;
 }
@@ -2021,17 +2064,40 @@ svg {
 }
 
 .usage-analysis .usage-filter-panel {
-  gap: 11px;
+  width: min(100%, 390px);
+  gap: 4px;
   margin-top: 0;
-  padding: 14px;
+  padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: var(--usage-card-radius);
   background: rgba(10, 34, 43, 0.62);
 }
 
+.usage-analysis .usage-filter-row {
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 6px;
+}
+
+.usage-analysis .usage-segments.is-grid {
+  width: fit-content;
+  max-width: 100%;
+  grid-template-columns: repeat(var(--usage-filter-option-count), max-content);
+  gap: 4px;
+}
+
 .usage-analysis .usage-segments.is-grid.is-periods {
-  max-width: 320px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  --usage-filter-option-count: 3;
+}
+
+.usage-analysis .usage-segments.is-grid.is-tools {
+  --usage-filter-option-count: 5;
+}
+
+.usage-analysis .usage-text-selector button {
+  min-width: 0;
+  min-height: 34px;
+  padding-right: 8px;
+  padding-left: 8px;
 }
 
 .usage-panel .section-heading h2 {
@@ -2082,44 +2148,10 @@ svg {
 }
 
 .usage-calendar-years button {
-  position: relative;
   min-width: 0;
   min-height: 28px;
   flex: 0 0 auto;
   padding: 0 4px;
-  border: 0;
-  border-radius: 0;
-  color: var(--muted);
-  background: transparent;
-  font-family: var(--data-font);
-  font-size: 0.62rem;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition:
-    color 150ms ease;
-}
-
-.usage-calendar-years button:hover {
-  color: var(--mist);
-}
-
-.usage-calendar-years button:focus-visible {
-  outline: 2px solid rgba(50, 214, 197, 0.72);
-  outline-offset: 2px;
-}
-
-.usage-calendar-years button.is-active {
-  color: var(--foam);
-}
-
-.usage-calendar-years button.is-active::after {
-  position: absolute;
-  right: 4px;
-  bottom: 1px;
-  left: 4px;
-  height: 1px;
-  background: var(--current);
-  content: "";
 }
 
 .usage-calendar-card {
@@ -2384,12 +2416,12 @@ button.usage-calendar-day.is-selected {
 @media (max-width: 420px) {
   .usage-analysis .usage-segments.is-grid.is-tools {
     display: flex;
-    width: calc(100% + 8px);
+    width: 100%;
     max-width: none;
-    margin: -4px;
-    padding: 4px;
+    margin: 0;
+    padding: 0;
     overflow-x: auto;
-    gap: 6px;
+    gap: 4px;
     overscroll-behavior-inline: contain;
     scroll-snap-type: x proximity;
     scrollbar-width: none;
@@ -2401,10 +2433,10 @@ button.usage-calendar-day.is-selected {
   }
 
   .usage-analysis .usage-segments.is-grid.is-tools button {
-    min-width: 58px;
+    min-width: 0;
     flex: 0 0 auto;
-    padding-right: 13px;
-    padding-left: 13px;
+    padding-right: 8px;
+    padding-left: 8px;
     scroll-snap-align: center;
   }
 

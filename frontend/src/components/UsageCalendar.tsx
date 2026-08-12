@@ -218,7 +218,10 @@ export default function UsageCalendar({
             <h2 id="usage-calendar-title">Token 日历</h2>
           </div>
           <div className="usage-calendar-heading-controls">
-            <nav className="usage-calendar-years" aria-label="日历年份">
+            <nav
+              className="usage-calendar-years usage-text-selector"
+              aria-label="日历年份"
+            >
               {availableYears.map((availableYear) => (
                 <button
                   type="button"
