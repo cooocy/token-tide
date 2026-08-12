@@ -47,6 +47,18 @@ function formatDateKey(value: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function formatCalendarDate(dateKey: string): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return `${year} 年 ${month} 月 ${day} 日`;
+}
+
+function formatCalendarWeekday(dateKey: string): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return new Intl.DateTimeFormat('zh-CN', {
+    weekday: 'short',
+  }).format(new Date(year, month - 1, day));
+}
+
 function addDays(value: Date, amount: number): Date {
   const next = new Date(value);
   next.setDate(next.getDate() + amount);
@@ -67,10 +79,6 @@ export function usageIntensityLevel(value: number): number {
     return 3;
   }
   return 4;
-}
-
-export function usageIntensityLabel(value: number): string {
-  return INTENSITY_LABELS[usageIntensityLevel(value)];
 }
 
 export default function UsageCalendar({
@@ -203,27 +211,30 @@ export default function UsageCalendar({
 
   return (
     <div className="usage-calendar-layout">
-      <nav className="usage-calendar-years" aria-label="日历年份">
-        {availableYears.map((availableYear) => (
-          <button
-            type="button"
-            className={availableYear === year ? 'is-active' : undefined}
-            aria-pressed={availableYear === year}
-            onClick={() => onSelectYear(availableYear)}
-            key={availableYear}
-          >
-            {availableYear}
-          </button>
-        ))}
-      </nav>
-
       <section className="usage-calendar-card" aria-labelledby="usage-calendar-title">
         <div className="usage-calendar-heading">
           <div>
-            <p className="section-kicker">CONTRIBUTION CALENDAR</p>
-            <h2 id="usage-calendar-title">最近一年</h2>
+            <p className="section-kicker">TOKEN CALENDAR</p>
+            <h2 id="usage-calendar-title">Token 日历</h2>
           </div>
-          <span>{activeDayCount} 个活跃日</span>
+          <div className="usage-calendar-heading-controls">
+            <nav className="usage-calendar-years" aria-label="日历年份">
+              {availableYears.map((availableYear) => (
+                <button
+                  type="button"
+                  className={availableYear === year ? 'is-active' : undefined}
+                  aria-pressed={availableYear === year}
+                  onClick={() => onSelectYear(availableYear)}
+                  key={availableYear}
+                >
+                  {availableYear}
+                </button>
+              ))}
+            </nav>
+            <span className="usage-calendar-active-days">
+              {activeDayCount} 个活跃日
+            </span>
+          </div>
         </div>
 
         <div className="usage-calendar-frame">
@@ -287,18 +298,28 @@ export default function UsageCalendar({
           {activeDayCount === 0 && (
             <p>这一年还没有 Token 用量记录。</p>
           )}
-          <div className="usage-calendar-legend" aria-label="固定用量强度分档">
-            <span>少</span>
-            {INTENSITY_LABELS.map((label, level) => (
-              <i
-                className={`is-level-${level}`}
-                aria-label={label}
-                role="img"
-                title={label}
-                key={label}
-              />
-            ))}
-            <span>多</span>
+          <div className="usage-calendar-footer-row">
+            {selectedDate && (
+              <h3 id="usage-calendar-day-title">
+                <span>{formatCalendarDate(selectedDate)}</span>
+                <span className="usage-calendar-weekday">
+                  {formatCalendarWeekday(selectedDate)}
+                </span>
+              </h3>
+            )}
+            <div className="usage-calendar-legend" aria-label="固定用量强度分档">
+              <span>少</span>
+              {INTENSITY_LABELS.map((label, level) => (
+                <i
+                  className={`is-level-${level}`}
+                  aria-label={label}
+                  role="img"
+                  title={label}
+                  key={label}
+                />
+              ))}
+              <span>多</span>
+            </div>
           </div>
         </div>
       </section>

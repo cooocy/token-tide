@@ -13,10 +13,7 @@ import {
 } from '@/api/tokenUsage';
 import ProductHeader from '@/components/ProductHeader';
 import ProductNavigation from '@/components/ProductNavigation';
-import UsageCalendar, {
-  usageIntensityLabel,
-  usageIntensityLevel,
-} from '@/components/UsageCalendar';
+import UsageCalendar from '@/components/UsageCalendar';
 import UsageDistributionChart, {
   type UsageDistributionItem,
 } from '@/components/UsageDistributionChart';
@@ -28,7 +25,7 @@ import {
 
 type UsagePeriod = 'today' | '7d' | '30d';
 type ToolFilter = 'all' | TokenUsageTool;
-type UsageView = 'today' | 'total' | 'analysis' | 'calendar';
+type UsageView = 'calendar' | 'total' | 'analysis';
 
 const PERIODS: { value: UsagePeriod; label: string }[] = [
   { value: 'today', label: '今天' },
@@ -58,7 +55,6 @@ const USAGE_VIEWS: {
   kicker: string;
   label: string;
 }[] = [
-  { value: 'today', kicker: 'TODAY', label: '今日' },
   { value: 'calendar', kicker: 'CALENDAR', label: '日历' },
   { value: 'total', kicker: 'ALL-TIME', label: '总计' },
   { value: 'analysis', kicker: 'ANALYSIS', label: '用量分析' },
@@ -93,7 +89,7 @@ function resolveUsageView(
   if (requestedView === null && hasAnalysisFilters) {
     return 'analysis';
   }
-  return 'today';
+  return 'calendar';
 }
 
 function queryRange(period: UsagePeriod): {
@@ -183,14 +179,6 @@ function selectedDayRange(
     timezoneOffsetMinutes: -start.getTimezoneOffset(),
     timezone,
   };
-}
-
-function formatCalendarDay(dateKey: string): string {
-  const [year, month, day] = dateKey.split('-').map(Number);
-  const weekday = new Intl.DateTimeFormat('zh-CN', {
-    weekday: 'short',
-  }).format(new Date(year, month - 1, day));
-  return `${year} 年 ${month} 月 ${day} 日 ${weekday}`;
 }
 
 function toolDistribution(
@@ -351,9 +339,6 @@ export default function TokenUsagePage() {
     searchParams.get('year'),
     currentYear,
   );
-  const [todaySummary, setTodaySummary] = useState<TokenUsageSummary | null>(
-    null,
-  );
   const [overview, setOverview] = useState<TokenUsageOverview | null>(null);
   const [summary, setSummary] = useState<TokenUsageSummary | null>(null);
   const [calendar, setCalendar] = useState<TokenUsageCalendar | null>(null);
@@ -361,17 +346,14 @@ export default function TokenUsagePage() {
   const [calendarDaySummary, setCalendarDaySummary] = useState<
     TokenUsageSummary | null
   >(null);
-  const [todayLoading, setTodayLoading] = useState(false);
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [calendarLoading, setCalendarLoading] = useState(false);
   const [calendarDayLoading, setCalendarDayLoading] = useState(false);
-  const [todayError, setTodayError] = useState<string | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [calendarError, setCalendarError] = useState<string | null>(null);
   const [calendarDayError, setCalendarDayError] = useState<string | null>(null);
-  const todayRequestId = useRef(0);
   const overviewRequestId = useRef(0);
   const summaryRequestId = useRef(0);
   const calendarRequestId = useRef(0);
@@ -393,30 +375,6 @@ export default function TokenUsagePage() {
     ),
     [calendarTimezone, calendarYear, currentYear, todayDate],
   );
-
-  const loadTodaySummary = useCallback(async (): Promise<void> => {
-    const currentRequestId = todayRequestId.current + 1;
-    todayRequestId.current = currentRequestId;
-    setTodayLoading(true);
-    setTodayError(null);
-    try {
-      const data = await findTokenUsageSummary(queryRange('today'));
-      if (todayRequestId.current === currentRequestId) {
-        setTodaySummary(data);
-      }
-    } catch (loadError) {
-      if (todayRequestId.current === currentRequestId) {
-        setTodaySummary(null);
-        setTodayError(
-          loadError instanceof Error ? loadError.message : '今日用量加载失败',
-        );
-      }
-    } finally {
-      if (todayRequestId.current === currentRequestId) {
-        setTodayLoading(false);
-      }
-    }
-  }, []);
 
   const loadOverview = useCallback(async (): Promise<void> => {
     const currentRequestId = overviewRequestId.current + 1;
@@ -505,11 +463,6 @@ export default function TokenUsagePage() {
       setCalendarDayLoading(true);
       setCalendarDayError(null);
       setCalendarDaySummary(null);
-      if (dateKey === todayDate && todaySummary) {
-        setCalendarDaySummary(todaySummary);
-        setCalendarDayLoading(false);
-        return;
-      }
       try {
         const data = await findTokenUsageSummary(
           selectedDayRange(dateKey, todayDate, calendarTimezone),
@@ -531,7 +484,7 @@ export default function TokenUsagePage() {
         }
       }
     },
-    [calendarTimezone, todayDate, todaySummary],
+    [calendarTimezone, todayDate],
   );
 
   useEffect(() => {
@@ -555,13 +508,6 @@ export default function TokenUsagePage() {
     nextSearchParams.set('year', String(calendarYear));
     setSearchParams(nextSearchParams, { replace: true });
   }, [calendarYear, searchParams, setSearchParams, view]);
-
-  useEffect(() => {
-    if (view !== 'today' || todaySummary || todayError || todayLoading) {
-      return;
-    }
-    void loadTodaySummary();
-  }, [loadTodaySummary, todayError, todayLoading, todaySummary, view]);
 
   useEffect(() => {
     if (view !== 'total' || overview || overviewError || overviewLoading) {
@@ -683,7 +629,6 @@ export default function TokenUsagePage() {
 
   useEffect(() => {
     return () => {
-      todayRequestId.current += 1;
       overviewRequestId.current += 1;
       summaryRequestId.current += 1;
       calendarRequestId.current += 1;
@@ -788,17 +733,10 @@ export default function TokenUsagePage() {
     return `/usage?${nextSearchParams.toString()}`;
   };
 
-  const todayToolItems = useMemo(
-    () => todaySummary ? toolDistribution(todaySummary) : [],
-    [todaySummary],
-  );
   const totalToolItems = useMemo(
     () => overview ? toolDistribution(overview) : [],
     [overview],
   );
-  const todayUsedToolCount = todaySummary?.tools.filter(
-    (item) => item.total_tokens > 0,
-  ).length ?? 0;
   const totalUsedToolCount = overview?.tools.filter(
     (item) => item.total_tokens > 0,
   ).length ?? 0;
@@ -834,26 +772,18 @@ export default function TokenUsagePage() {
   const calendarDayUsedToolCount = displayedCalendarDaySummary?.tools.filter(
     (item) => item.total_tokens > 0,
   ).length ?? 0;
-  const selectedCalendarDay = displayedCalendar?.days.find(
-    (day) => day.date === selectedCalendarDate,
-  );
-  const selectedCalendarLevel = usageIntensityLevel(
-    selectedCalendarDay?.total_tokens ?? 0,
-  );
-  const activeLoading = view === 'today'
-    ? todayLoading || (!todaySummary && !todayError)
-    : view === 'total'
-      ? overviewLoading || (!overview && !overviewError)
-      : view === 'analysis'
-        ? summaryLoading || (!displayedSummary && !displayedSummaryError)
-        : calendarLoading
-          || (!displayedCalendar && !displayedCalendarError)
-          || Boolean(
-            displayedCalendar
-            && selectedCalendarDate
-            && !displayedCalendarDaySummary
-            && !displayedCalendarDayError,
-          );
+  const activeLoading = view === 'total'
+    ? overviewLoading || (!overview && !overviewError)
+    : view === 'analysis'
+      ? summaryLoading || (!displayedSummary && !displayedSummaryError)
+      : calendarLoading
+        || (!displayedCalendar && !displayedCalendarError)
+        || Boolean(
+          displayedCalendar
+          && selectedCalendarDate
+          && !displayedCalendarDaySummary
+          && !displayedCalendarDayError,
+        );
 
   return (
     <main
@@ -880,65 +810,6 @@ export default function TokenUsagePage() {
           ))}
         </div>
       </nav>
-
-      {view === 'today' && (
-        <section
-          className="usage-view-panel usage-today"
-          aria-labelledby="usage-view-today"
-        >
-          {todayError && (
-            <div
-              className="message-stack usage-message"
-              aria-live="polite"
-            >
-              <div className="inline-message is-error" role="alert">
-                <span>{todayError}</span>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => void loadTodaySummary()}
-                >
-                  重试
-                </button>
-              </div>
-            </div>
-          )}
-
-          {!todaySummary && !todayError && (
-            <div
-              className="usage-overview-skeleton"
-              aria-label="正在读取今日用量"
-            >
-              <span className="skeleton-line is-hero" />
-              <span className="skeleton-chart" />
-              <span className="skeleton-chart" />
-            </div>
-          )}
-
-          {todaySummary && (
-            <div className="usage-overview-grid">
-              <UsageTokenReading
-                kicker="TOKEN BREAKDOWN"
-                title="Token 分布"
-                titleId="usage-today-title"
-                totals={todaySummary.totals}
-              />
-
-              <UsageDistributionChart
-                kicker="TOOL SHARE"
-                title="按工具"
-                items={todayToolItems}
-                centerValue={formatTokenCount(todayUsedToolCount)}
-                centerLabel="个工具"
-              />
-              <ModelUsagePanel
-                models={todaySummary.models}
-                totalTokens={todaySummary.totals.total_tokens}
-              />
-            </div>
-          )}
-        </section>
-      )}
 
       {view === 'total' && (
         <section
@@ -1163,30 +1034,11 @@ export default function TokenUsagePage() {
               />
 
               {selectedCalendarDate && (
-                <div className="usage-calendar-day-details">
-                  <div className="usage-calendar-day-heading">
-                    <div>
-                      <p className="section-kicker">DAY DETAILS</p>
-                      <h2 id="usage-calendar-day-title">
-                        {formatCalendarDay(selectedCalendarDate)}
-                      </h2>
-                    </div>
-                    <span
-                      className={`usage-calendar-day-intensity is-level-${
-                        selectedCalendarLevel
-                      }`}
-                    >
-                      <i aria-hidden="true" />
-                      <span>
-                        第 {selectedCalendarLevel} 档 · {
-                          usageIntensityLabel(
-                            selectedCalendarDay?.total_tokens ?? 0,
-                          )
-                        }
-                      </span>
-                    </span>
-                  </div>
-
+                <div
+                  className="usage-calendar-day-details"
+                  role="region"
+                  aria-labelledby="usage-calendar-day-title"
+                >
                   {displayedCalendarDayError && (
                     <div
                       className="message-stack usage-message"

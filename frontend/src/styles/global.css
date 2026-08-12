@@ -1602,7 +1602,7 @@ svg {
 
 .usage-view-rail {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border: 1px solid rgba(168, 207, 203, 0.14);
@@ -2066,25 +2066,29 @@ svg {
 }
 
 .usage-calendar-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px;
-  gap: 16px;
-  align-items: start;
+  min-width: 0;
 }
 
 .usage-calendar-years {
   display: flex;
-  grid-column: 2;
-  grid-row: 1;
-  flex-direction: column;
-  gap: 4px;
+  min-width: 0;
+  max-width: min(46vw, 420px);
+  flex: 1 1 auto;
+  gap: 8px;
+  padding: 2px 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
 }
 
 .usage-calendar-years button {
-  min-height: 42px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  position: relative;
+  min-width: 0;
+  min-height: 28px;
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
   color: var(--muted);
   background: transparent;
   font-family: var(--data-font);
@@ -2092,14 +2096,11 @@ svg {
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
-    border-color 150ms ease,
-    color 150ms ease,
-    background-color 150ms ease;
+    color 150ms ease;
 }
 
 .usage-calendar-years button:hover {
   color: var(--mist);
-  background: rgba(168, 207, 203, 0.045);
 }
 
 .usage-calendar-years button:focus-visible {
@@ -2108,34 +2109,49 @@ svg {
 }
 
 .usage-calendar-years button.is-active {
-  border-color: rgba(91, 230, 207, 0.22);
   color: var(--foam);
-  background: rgba(30, 165, 154, 0.15);
+}
+
+.usage-calendar-years button.is-active::after {
+  position: absolute;
+  right: 4px;
+  bottom: 1px;
+  left: 4px;
+  height: 1px;
+  background: var(--current);
+  content: "";
 }
 
 .usage-calendar-card {
-  grid-column: 1;
-  grid-row: 1;
   padding: 22px 24px 18px;
   overflow: hidden;
 }
 
 .usage-calendar-heading {
   display: flex;
-  align-items: end;
+  align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
 }
 
 .usage-calendar-heading h2 {
   margin: 4px 0 0;
   color: var(--foam);
   font-family: var(--display-font);
-  font-size: 1rem;
+  font-size: 0.86rem;
   font-weight: 650;
+  line-height: 1.25;
 }
 
-.usage-calendar-heading > span {
+.usage-calendar-heading-controls {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.usage-calendar-active-days {
   color: var(--muted);
   font-family: var(--data-font);
   font-size: 0.58rem;
@@ -2250,18 +2266,36 @@ button.usage-calendar-day.is-selected {
 }
 
 .usage-calendar-footer {
-  display: flex;
   min-height: 18px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
   margin-top: 12px;
 }
 
 .usage-calendar-footer p {
-  margin: 0;
+  margin: 0 0 8px;
   color: var(--muted);
   font-size: 0.62rem;
+}
+
+.usage-calendar-footer-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.usage-calendar-footer-row h3 {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--data-font);
+  font-size: 0.5rem;
+  font-weight: 400;
+  line-height: normal;
+}
+
+.usage-calendar-weekday {
+  margin-left: 2ch;
 }
 
 .usage-calendar-legend {
@@ -2276,72 +2310,7 @@ button.usage-calendar-day.is-selected {
 }
 
 .usage-calendar-day-details {
-  margin-top: 20px;
-}
-
-.usage-calendar-day-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 18px;
-  margin-bottom: 12px;
-  padding: 0 2px;
-}
-
-.usage-calendar-day-heading > div {
-  min-width: 0;
-}
-
-.usage-calendar-day-heading .section-kicker {
-  color: var(--muted);
-  font-size: 0.56rem;
-  font-weight: 500;
-  letter-spacing: 0.13em;
-}
-
-.usage-calendar-day-heading h2 {
-  margin: 4px 0 0;
-  color: var(--foam);
-  font-family: var(--display-font);
-  font-size: 0.95rem;
-  font-weight: 550;
-}
-
-.usage-calendar-day-intensity {
-  display: inline-flex;
-  align-items: center;
-  justify-self: end;
-  gap: 6px;
-  color: var(--muted);
-  font-family: var(--data-font);
-  font-size: 0.5rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.usage-calendar-day-intensity i {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  border: 1px solid rgba(168, 207, 203, 0.12);
-  border-radius: 50%;
-  background: #102b33;
-}
-
-.usage-calendar-day-intensity.is-level-1 i {
-  background: #16434b;
-}
-
-.usage-calendar-day-intensity.is-level-2 i {
-  background: #176a6b;
-}
-
-.usage-calendar-day-intensity.is-level-3 i {
-  background: #1ea59a;
-}
-
-.usage-calendar-day-intensity.is-level-4 i {
-  background: #5be6cf;
+  margin-top: 16px;
 }
 
 .usage-calendar-skeleton {
@@ -2367,24 +2336,26 @@ button.usage-calendar-day.is-selected {
 }
 
 @media (max-width: 620px) {
-  .usage-calendar-layout {
-    display: flex;
+  .usage-calendar-heading {
+    align-items: stretch;
     flex-direction: column;
+    gap: 8px;
+  }
+
+  .usage-calendar-heading-controls {
+    width: 100%;
+    align-items: center;
     gap: 10px;
   }
 
   .usage-calendar-years {
-    width: 100%;
-    flex-direction: row;
+    width: auto;
+    max-width: none;
     gap: 6px;
-    padding: 2px;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: thin;
   }
 
   .usage-calendar-years button {
-    min-width: 68px;
+    min-width: 52px;
     min-height: 44px;
     flex: 0 0 auto;
   }
@@ -2394,36 +2365,13 @@ button.usage-calendar-day.is-selected {
     padding: 19px 16px 16px;
   }
 
-  .usage-calendar-heading {
-    align-items: start;
-    flex-direction: column;
-    gap: 7px;
-  }
-
   .usage-calendar-content {
     margin: 0;
-  }
-
-  .usage-calendar-footer {
-    align-items: end;
-    flex-direction: column;
   }
 
   .usage-calendar-footer p {
     width: 100%;
     min-height: 0;
-  }
-
-  .usage-calendar-day-heading {
-    gap: 12px;
-  }
-
-  .usage-calendar-day-heading h2 {
-    font-size: 0.9rem;
-  }
-
-  .usage-calendar-day-intensity {
-    font-size: 0.48rem;
   }
 }
 
