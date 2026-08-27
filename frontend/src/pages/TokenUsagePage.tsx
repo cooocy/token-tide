@@ -279,9 +279,9 @@ function ModelUsagePanel({ models, totalTokens }: ModelUsagePanelProps) {
       {models.length > 0 ? (
         <ol className="usage-model-list">
           {models.map((model) => (
-            <li key={model.model}>
+            <li key={model.normalize_model}>
               <div className="usage-model-heading">
-                <span title={model.model}>{model.model}</span>
+                <span title={model.normalize_model}>{model.normalize_model}</span>
                 <strong
                   aria-label={`${formatTokenCount(model.total_tokens)} Tokens`}
                   title={formatTokenCount(model.total_tokens)}

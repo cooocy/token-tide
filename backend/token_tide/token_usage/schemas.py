@@ -87,7 +87,7 @@ class TokenUsageDay(BaseModel):
 
 
 class TokenUsageModelSummary(BaseModel):
-    model: str
+    normalize_model: str
     event_count: int
     total_tokens: int
 

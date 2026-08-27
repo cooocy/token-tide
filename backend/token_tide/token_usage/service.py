@@ -10,6 +10,7 @@ from token_tide.token_usage.models import (
     TokenUsageCheckpointModel,
     TokenUsageEventModel,
 )
+from token_tide.token_usage.normalization import normalize_model_name
 from token_tide.token_usage.schemas import (
     TokenUsageBatchInput,
     TokenUsageBatchResult,
@@ -93,14 +94,14 @@ class TokenUsageService:
         ).label("total_tokens")
         model_statement = (
             select(
-                TokenUsageEventModel.model,
+                TokenUsageEventModel.normalize_model,
                 func.count(TokenUsageEventModel.id).label("event_count"),
                 model_total,
             )
-            .group_by(TokenUsageEventModel.model)
+            .group_by(TokenUsageEventModel.normalize_model)
             .order_by(
                 model_total.desc(),
-                func.lower(TokenUsageEventModel.model),
+                func.lower(TokenUsageEventModel.normalize_model),
             )
         )
 
@@ -127,7 +128,7 @@ class TokenUsageService:
             ],
             models=[
                 TokenUsageModelSummary(
-                    model=row.model,
+                    normalize_model=row.normalize_model,
                     event_count=int(row.event_count),
                     total_tokens=int(row.total_tokens),
                 )
@@ -291,12 +292,12 @@ class TokenUsageService:
             self._add_event(totals, event)
             self._add_event(tool_totals[event_tool], event)
 
-            model = model_totals.setdefault(
-                event.model,
+            model_entry = model_totals.setdefault(
+                event.normalize_model,
                 {"event_count": 0, "total_tokens": 0},
             )
-            model["event_count"] += 1
-            model["total_tokens"] += event.total_tokens
+            model_entry["event_count"] += 1
+            model_entry["total_tokens"] += event.total_tokens
 
             occurred_at = normalize_datetime(event.occurred_at)
             local_date = (
@@ -345,8 +346,8 @@ class TokenUsageService:
             ],
             timeline=timeline,
             models=[
-                TokenUsageModelSummary(model=model, **values)
-                for model, values in sorted(
+                TokenUsageModelSummary(normalize_model=model_name, **values)
+                for model_name, values in sorted(
                     model_totals.items(),
                     key=lambda item: (-item[1]["total_tokens"], item[0].lower()),
                 )
@@ -467,6 +468,7 @@ class TokenUsageService:
     ) -> TokenUsageEventModel:
         return TokenUsageEventModel(
             tool=tool.value,
+            normalize_model=normalize_model_name(value.model),
             **value.model_dump(),
         )
 
@@ -492,3 +494,4 @@ class TokenUsageService:
     ) -> None:
         for field in (*EVENT_FIELDS, "reported_at"):
             setattr(event, field, getattr(value, field))
+        event.normalize_model = normalize_model_name(value.model)

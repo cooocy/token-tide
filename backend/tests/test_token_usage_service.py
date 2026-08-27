@@ -256,7 +256,7 @@ def test_overview_aggregates_all_history_by_tool_and_model(
         TokenUsageTool.PI: (0, 0),
     }
     assert [
-        (item.model, item.event_count, item.total_tokens)
+        (item.normalize_model, item.event_count, item.total_tokens)
         for item in overview.models
     ] == [
         ("gpt-5", 1, 100),
@@ -333,7 +333,7 @@ def test_summary_aggregates_tools_models_and_local_calendar_days(
     assert summary.timeline[0].tools[TokenUsageTool.CODEX] == 100
     assert summary.timeline[1].tools[TokenUsageTool.CLAUDE] == 45
     assert summary.timeline[1].total_tokens == 45
-    assert [model.model for model in summary.models] == [
+    assert [model.normalize_model for model in summary.models] == [
         "gpt-5",
         "claude-sonnet-4",
     ]
@@ -569,3 +569,54 @@ def test_failed_commit_does_not_persist_event_or_checkpoint(
     with factory() as session:
         assert session.scalar(select(TokenUsageEventModel)) is None
         assert session.scalar(select(TokenUsageCheckpointModel)) is None
+
+
+def test_overview_and_summary_merge_model_name_variants(
+    service: tuple[TokenUsageService, sessionmaker[Session]],
+) -> None:
+    usage_service, factory = service
+    usage_service.ingest(
+        TokenUsageTool.CODEX,
+        TokenUsageBatchInput(
+            events=[
+                event(
+                    source_event_id="a" * 64,
+                    model="claude-sonnet-4-20250514",
+                    total_tokens=100,
+                ),
+                event(
+                    source_event_id="b" * 64,
+                    model="Claude-Sonnet-4",
+                    total_tokens=40,
+                ),
+            ],
+            next_cursor={"version": 1},
+        ),
+    )
+
+    overview = usage_service.overview()
+    assert [model.normalize_model for model in overview.models] == [
+        "claude-sonnet-4",
+    ]
+    assert overview.models[0].event_count == 2
+    assert overview.models[0].total_tokens == 140
+
+    summary = usage_service.summary(
+        tool=None,
+        start_time=datetime(2026, 7, 30, 0, tzinfo=UTC),
+        end_time=datetime(2026, 7, 30, 23, tzinfo=UTC),
+        timezone_offset_minutes=0,
+    )
+    assert [model.normalize_model for model in summary.models] == [
+        "claude-sonnet-4",
+    ]
+    assert summary.models[0].event_count == 2
+    assert summary.models[0].total_tokens == 140
+
+    with factory() as session:
+        stored = session.scalars(select(TokenUsageEventModel)).all()
+        assert {row.model for row in stored} == {
+            "claude-sonnet-4-20250514",
+            "Claude-Sonnet-4",
+        }
+        assert {row.normalize_model for row in stored} == {"claude-sonnet-4"}

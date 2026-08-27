@@ -1,8 +1,10 @@
 import importlib
 from io import StringIO
 
+import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from sqlalchemy import create_engine
 
 
 def test_amount_migration_cleans_data_before_narrowing_columns() -> None:
@@ -178,3 +180,98 @@ def test_token_usage_summary_migration_adds_occurred_time_index() -> None:
     assert "DROP INDEX idx_token_usage_event_occurred" in (
         downgrade_output.getvalue()
     )
+
+
+def test_normalize_model_migration_adds_column_offline() -> None:
+    revision = importlib.import_module(
+        "migrations.versions.202608271242_add_token_usage_normalize_model"
+    )
+    upgrade_output = StringIO()
+    context = MigrationContext.configure(
+        dialect_name="mysql",
+        opts={"as_sql": True, "output_buffer": upgrade_output},
+    )
+
+    with Operations.context(context):
+        revision.upgrade()
+
+    sql = upgrade_output.getvalue()
+    assert "ADD COLUMN normalize_model" in sql
+    assert "NOT NULL" in sql
+
+    downgrade_output = StringIO()
+    downgrade_context = MigrationContext.configure(
+        dialect_name="mysql",
+        opts={"as_sql": True, "output_buffer": downgrade_output},
+    )
+    with Operations.context(downgrade_context):
+        revision.downgrade()
+
+    assert "DROP COLUMN normalize_model" in downgrade_output.getvalue()
+
+
+def test_normalize_model_migration_backfills_existing_rows() -> None:
+    revision = importlib.import_module(
+        "migrations.versions.202608271242_add_token_usage_normalize_model"
+    )
+    engine = create_engine("sqlite://", future=True)
+    with engine.connect() as conn:
+        conn.execute(
+            sa.text(
+                """
+                CREATE TABLE token_usage_event (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tool VARCHAR(16) NOT NULL,
+                    source_event_id VARCHAR(64) NOT NULL,
+                    occurred_at DATETIME NOT NULL,
+                    reported_at DATETIME NOT NULL,
+                    model VARCHAR(255) NOT NULL,
+                    provider VARCHAR(128) NOT NULL,
+                    input_tokens BIGINT NOT NULL,
+                    output_tokens BIGINT NOT NULL,
+                    cache_creation_tokens BIGINT NOT NULL,
+                    cache_read_tokens BIGINT NOT NULL,
+                    reasoning_tokens BIGINT NOT NULL,
+                    total_tokens BIGINT NOT NULL
+                )
+                """
+            )
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO token_usage_event "
+                "(tool, source_event_id, occurred_at, reported_at, model, provider, "
+                "input_tokens, output_tokens, cache_creation_tokens, "
+                "cache_read_tokens, reasoning_tokens, total_tokens) "
+                "VALUES ('codex', 'a', '2026-01-01 00:00:00', "
+                "'2026-01-01 00:00:00', 'anthropic/Claude-Sonnet-4-20250514', '', "
+                "10, 5, 0, 0, 0, 15)"
+            )
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO token_usage_event "
+                "(tool, source_event_id, occurred_at, reported_at, model, provider, "
+                "input_tokens, output_tokens, cache_creation_tokens, "
+                "cache_read_tokens, reasoning_tokens, total_tokens) "
+                "VALUES ('codex', 'b', '2026-01-01 00:00:00', "
+                "'2026-01-01 00:00:00', 'GPT-5', '', 20, 10, 0, 0, 0, 30)"
+            )
+        )
+        conn.commit()
+
+        migration_context = MigrationContext.configure(conn)
+        with Operations.context(migration_context):
+            revision.upgrade()
+        conn.commit()
+
+        rows = conn.execute(
+            sa.text(
+                "SELECT model, normalize_model FROM token_usage_event ORDER BY id"
+            )
+        ).all()
+
+    assert rows[0].model == "anthropic/Claude-Sonnet-4-20250514"
+    assert rows[0].normalize_model == "claude-sonnet-4"
+    assert rows[1].model == "GPT-5"
+    assert rows[1].normalize_model == "gpt-5"
