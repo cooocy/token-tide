@@ -91,7 +91,14 @@ Token Usage 上报接口必须配置独立的 Bearer Token；缺失或为空会�
 ```yaml
 token-usage:
   auth-token: replace-with-a-long-random-token
+  model-mapping:
+    "anthropic/Claude-Sonnet-4-20250514": claude-sonnet-4
+    "Claude-Sonnet-4": claude-sonnet-4
 ```
+
+`model-mapping` 可选，使用全局、大小写敏感的原始 model 名精确匹配。多个原始名可以
+映射到同一个展示名；未命中的名称保持原样。数据库始终保存采集到的原始名称，mapping
+只在查询聚合后应用，因此修改 mapping 不需要迁移或回填历史数据，重启服务后生效。
 
 每个平台可以独立配置可选的 HTTP/HTTPS 代理。例如仅让 xAI 的服务端请求经过本地代理：
 
@@ -193,7 +200,8 @@ timezone                   # 可选，IANA 时区；按历史日期日界线聚�
 ```
 
 查询跨度最大 31 天。响应包含区间总量、Token 类型明细、各工具汇总、按查看者本地
-日历日聚合的连续趋势，以及模型用量排行。`total_tokens` 是独立统计字段，输入、输出、
+日历日聚合的连续趋势，以及模型用量排行；模型项使用 `model`、`event_count` 和
+`total_tokens` 字段。`total_tokens` 是独立统计字段，输入、输出、
 缓存和推理 Token 仅作明细展示，不保证相加后等于总量。汇总接口不返回原始事件；
 checkpoint 与批量上报接口仍要求 Token Usage Bearer Token。
 

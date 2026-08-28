@@ -208,6 +208,50 @@ def test_token_usage_auth_token_must_not_be_empty() -> None:
         TokenUsageSettings.model_validate({"auth-token": ""})
 
 
+def test_token_usage_model_mapping_defaults_to_empty() -> None:
+    settings = TokenUsageSettings.model_validate({"auth-token": "test-token"})
+
+    assert settings.model_mapping == {}
+
+
+def test_token_usage_model_mapping_accepts_aliases_with_shared_target() -> None:
+    settings = TokenUsageSettings.model_validate(
+        {
+            "auth-token": "test-token",
+            "model-mapping": {
+                "anthropic/Claude-Sonnet-4": "claude-sonnet-4",
+                "Claude-Sonnet-4": "claude-sonnet-4",
+            },
+        }
+    )
+
+    assert settings.model_mapping == {
+        "anthropic/Claude-Sonnet-4": "claude-sonnet-4",
+        "Claude-Sonnet-4": "claude-sonnet-4",
+    }
+
+
+@pytest.mark.parametrize(
+    "model_mapping",
+    [
+        {"": "gpt-5"},
+        {"   ": "gpt-5"},
+        {"GPT-5": ""},
+        {"GPT-5": "   "},
+    ],
+)
+def test_token_usage_model_mapping_rejects_empty_names(
+    model_mapping: dict[str, str],
+) -> None:
+    with pytest.raises(ValidationError):
+        TokenUsageSettings.model_validate(
+            {
+                "auth-token": "test-token",
+                "model-mapping": model_mapping,
+            }
+        )
+
+
 def test_provider_proxy_url_accepts_http_proxy() -> None:
     settings = ProviderSettings.model_validate(
         {

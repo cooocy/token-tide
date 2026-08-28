@@ -30,4 +30,7 @@ def require_token_usage_token(
 
 @lru_cache
 def get_token_usage_service() -> TokenUsageService:
-    return TokenUsageService(get_session_factory())
+    return TokenUsageService(
+        get_session_factory(),
+        get_settings().token_usage.model_mapping,
+    )

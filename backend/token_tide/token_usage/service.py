@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
 from sqlalchemy import case, func, literal_column, select
@@ -10,7 +10,7 @@ from token_tide.token_usage.models import (
     TokenUsageCheckpointModel,
     TokenUsageEventModel,
 )
-from token_tide.token_usage.normalization import normalize_model_name
+from token_tide.token_usage.normalization import map_model_name
 from token_tide.token_usage.schemas import (
     TokenUsageBatchInput,
     TokenUsageBatchResult,
@@ -56,8 +56,13 @@ def normalize_datetime(value: datetime) -> datetime:
 
 
 class TokenUsageService:
-    def __init__(self, session_factory: Callable[[], Session]) -> None:
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        model_mapping: Mapping[str, str] | None = None,
+    ) -> None:
         self.session_factory = session_factory
+        self.model_mapping = dict(model_mapping or {})
 
     def checkpoint(self, tool: TokenUsageTool) -> TokenUsageCheckpointValue:
         with self.session_factory() as session:
@@ -94,14 +99,14 @@ class TokenUsageService:
         ).label("total_tokens")
         model_statement = (
             select(
-                TokenUsageEventModel.normalize_model,
+                TokenUsageEventModel.model,
                 func.count(TokenUsageEventModel.id).label("event_count"),
                 model_total,
             )
-            .group_by(TokenUsageEventModel.normalize_model)
-            .order_by(
-                model_total.desc(),
-                func.lower(TokenUsageEventModel.normalize_model),
+            # Preserve exact raw names even with a case-insensitive DB collation.
+            .group_by(
+                TokenUsageEventModel.model,
+                func.hex(TokenUsageEventModel.model),
             )
         )
 
@@ -126,14 +131,7 @@ class TokenUsageService:
                 )
                 for usage_tool in TokenUsageTool
             ],
-            models=[
-                TokenUsageModelSummary(
-                    normalize_model=row.normalize_model,
-                    event_count=int(row.event_count),
-                    total_tokens=int(row.total_tokens),
-                )
-                for row in model_rows
-            ],
+            models=self._model_summaries(model_rows),
         )
 
     def calendar(
@@ -262,55 +260,20 @@ class TokenUsageService:
         if start_time >= end_time:
             raise ApplicationError(422, 42202, "start-time must be before end-time")
         if end_time - start_time > MAX_SUMMARY_RANGE:
-            raise ApplicationError(422, 42203, "Token usage range cannot exceed 31 days")
+            raise ApplicationError(
+                422,
+                42203,
+                "Token usage range cannot exceed 31 days",
+            )
 
-        statement = select(TokenUsageEventModel).where(
+        filters = [
             TokenUsageEventModel.occurred_at >= start_time,
             TokenUsageEventModel.occurred_at < end_time,
-        )
+        ]
         if tool is not None:
-            statement = statement.where(TokenUsageEventModel.tool == tool.value)
-        statement = statement.order_by(
-            TokenUsageEventModel.occurred_at,
-            TokenUsageEventModel.id,
-        )
+            filters.append(TokenUsageEventModel.tool == tool.value)
 
-        with self.session_factory() as session:
-            events = session.scalars(statement).all()
-
-        totals = self._empty_totals()
-        tool_totals = {
-            usage_tool: self._empty_totals()
-            for usage_tool in TokenUsageTool
-        }
-        model_totals: dict[str, dict[str, int]] = {}
         offset = timedelta(minutes=timezone_offset_minutes)
-        daily_totals: dict[date, dict[TokenUsageTool, int]] = {}
-
-        for event in events:
-            event_tool = TokenUsageTool(event.tool)
-            self._add_event(totals, event)
-            self._add_event(tool_totals[event_tool], event)
-
-            model_entry = model_totals.setdefault(
-                event.normalize_model,
-                {"event_count": 0, "total_tokens": 0},
-            )
-            model_entry["event_count"] += 1
-            model_entry["total_tokens"] += event.total_tokens
-
-            occurred_at = normalize_datetime(event.occurred_at)
-            local_date = (
-                occurred_at.astimezone(calendar_timezone).date()
-                if calendar_timezone is not None
-                else (occurred_at + offset).date()
-            )
-            day = daily_totals.setdefault(
-                local_date,
-                {usage_tool: 0 for usage_tool in TokenUsageTool},
-            )
-            day[event_tool] += event.total_tokens
-
         if calendar_timezone is None:
             first_date = (start_time + offset).date()
             last_date = (end_time - timedelta(microseconds=1) + offset).date()
@@ -319,21 +282,116 @@ class TokenUsageService:
             last_date = (
                 end_time - timedelta(microseconds=1)
             ).astimezone(calendar_timezone).date()
-        timeline: list[TokenUsageDay] = []
-        current_date = first_date
-        while current_date <= last_date:
-            day_tools = daily_totals.get(
-                current_date,
+        local_dates = [
+            first_date + timedelta(days=day_offset)
+            for day_offset in range((last_date - first_date).days + 1)
+        ]
+        day_ends = [
+            (
+                datetime.combine(local_date + timedelta(days=1), time.min, UTC)
+                - offset
+                if calendar_timezone is None
+                else datetime.combine(
+                    local_date + timedelta(days=1),
+                    time.min,
+                    calendar_timezone,
+                ).astimezone(UTC)
+            )
+            for local_date in local_dates
+        ]
+        local_date_bucket = case(
+            *[
+                (
+                    TokenUsageEventModel.occurred_at < day_end,
+                    literal_column(f"'{local_date.isoformat()}'"),
+                )
+                for local_date, day_end in zip(local_dates, day_ends, strict=True)
+            ],
+            else_=None,
+        ).label("local_date")
+
+        tool_statement = (
+            select(
+                TokenUsageEventModel.tool,
+                *self._aggregate_columns(),
+            )
+            .where(*filters)
+            .group_by(TokenUsageEventModel.tool)
+        )
+        model_statement = (
+            select(
+                TokenUsageEventModel.model,
+                func.count(TokenUsageEventModel.id).label("event_count"),
+                func.coalesce(
+                    func.sum(TokenUsageEventModel.total_tokens),
+                    0,
+                ).label("total_tokens"),
+            )
+            # Preserve exact raw names even with a case-insensitive DB collation.
+            .where(*filters)
+            .group_by(
+                TokenUsageEventModel.model,
+                func.hex(TokenUsageEventModel.model),
+            )
+        )
+        daily_statement = (
+            select(
+                local_date_bucket,
+                TokenUsageEventModel.tool,
+                func.coalesce(
+                    func.sum(TokenUsageEventModel.total_tokens),
+                    0,
+                ).label("total_tokens"),
+            )
+            .where(*filters)
+            .group_by("local_date", TokenUsageEventModel.tool)
+            .order_by("local_date", TokenUsageEventModel.tool)
+        )
+
+        with self.session_factory() as session:
+            tool_rows = session.execute(tool_statement).all()
+            model_rows = session.execute(model_statement).all()
+            daily_rows = session.execute(daily_statement).all()
+
+        totals = self._empty_totals()
+        tool_totals = {
+            usage_tool: self._empty_totals()
+            for usage_tool in TokenUsageTool
+        }
+        for row in tool_rows:
+            tool_totals[TokenUsageTool(row.tool)] = (
+                self._totals_from_mapping(row._mapping).model_dump()
+            )
+        for values in tool_totals.values():
+            totals["event_count"] += values["event_count"]
+            for field in TOKEN_FIELDS:
+                totals[field] += values[field]
+
+        daily_totals: dict[date, dict[TokenUsageTool, int]] = {}
+        for row in daily_rows:
+            if row.local_date is None:
+                continue
+            local_date = date.fromisoformat(str(row.local_date))
+            day_tools = daily_totals.setdefault(
+                local_date,
                 {usage_tool: 0 for usage_tool in TokenUsageTool},
             )
-            timeline.append(
-                TokenUsageDay(
-                    date=current_date,
-                    total_tokens=sum(day_tools.values()),
-                    tools=day_tools,
-                )
+            day_tools[TokenUsageTool(row.tool)] = int(row.total_tokens)
+
+        timeline = [
+            TokenUsageDay(
+                date=local_date,
+                total_tokens=sum(day_tools.values()),
+                tools=day_tools,
             )
-            current_date += timedelta(days=1)
+            for local_date in local_dates
+            for day_tools in [
+                daily_totals.get(
+                    local_date,
+                    {usage_tool: 0 for usage_tool in TokenUsageTool},
+                )
+            ]
+        ]
 
         return TokenUsageSummary(
             start_time=start_time,
@@ -345,13 +403,7 @@ class TokenUsageService:
                 for usage_tool in TokenUsageTool
             ],
             timeline=timeline,
-            models=[
-                TokenUsageModelSummary(normalize_model=model_name, **values)
-                for model_name, values in sorted(
-                    model_totals.items(),
-                    key=lambda item: (-item[1]["total_tokens"], item[0].lower()),
-                )
-            ],
+            models=self._model_summaries(model_rows),
         )
 
     def ingest(
@@ -452,14 +504,31 @@ class TokenUsageService:
             },
         )
 
-    @staticmethod
-    def _add_event(
-        totals: dict[str, int],
-        event: TokenUsageEventModel,
-    ) -> None:
-        totals["event_count"] += 1
-        for field in TOKEN_FIELDS:
-            totals[field] += getattr(event, field)
+    def _model_summaries(
+        self,
+        rows: Iterable[object],
+    ) -> list[TokenUsageModelSummary]:
+        model_totals: dict[str, dict[str, int]] = {}
+        for row in rows:
+            values = row._mapping
+            model = map_model_name(str(values["model"]), self.model_mapping)
+            model_entry = model_totals.setdefault(
+                model,
+                {"event_count": 0, "total_tokens": 0},
+            )
+            model_entry["event_count"] += int(values["event_count"])
+            model_entry["total_tokens"] += int(values["total_tokens"])
+        return [
+            TokenUsageModelSummary(model=model, **values)
+            for model, values in sorted(
+                model_totals.items(),
+                key=lambda item: (
+                    -item[1]["total_tokens"],
+                    item[0].casefold(),
+                    item[0],
+                ),
+            )
+        ]
 
     @staticmethod
     def _new_event(
@@ -468,7 +537,6 @@ class TokenUsageService:
     ) -> TokenUsageEventModel:
         return TokenUsageEventModel(
             tool=tool.value,
-            normalize_model=normalize_model_name(value.model),
             **value.model_dump(),
         )
 
@@ -494,4 +562,3 @@ class TokenUsageService:
     ) -> None:
         for field in (*EVENT_FIELDS, "reported_at"):
             setattr(event, field, getattr(value, field))
-        event.normalize_model = normalize_model_name(value.model)

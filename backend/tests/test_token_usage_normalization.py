@@ -1,6 +1,9 @@
 import pytest
 
-from token_tide.token_usage.normalization import normalize_model_name
+from token_tide.token_usage.normalization import (
+    map_model_name,
+    normalize_model_name,
+)
 
 
 @pytest.mark.parametrize(
@@ -38,3 +41,14 @@ def test_normalize_model_name_takes_segment_after_last_separator() -> None:
     assert normalize_model_name("openrouter/anthropic/claude-sonnet-4") == (
         "claude-sonnet-4"
     )
+
+
+def test_map_model_name_uses_exact_non_recursive_mapping() -> None:
+    mapping = {
+        "GPT-5": "gpt-5",
+        "gpt-5": "canonical-gpt-5",
+    }
+
+    assert map_model_name("GPT-5", mapping) == "gpt-5"
+    assert map_model_name(" gpt-5 ", mapping) == " gpt-5 "
+    assert map_model_name("Gpt-5", mapping) == "Gpt-5"

@@ -15,6 +15,10 @@ http:
 
 token-usage:
   auth-token: replace-with-a-long-random-token
+  # 精确匹配原始 model；未配置的名称保持原样。修改后重启服务生效。
+  model-mapping:
+    "anthropic/Claude-Sonnet-4-20250514": claude-sonnet-4
+    "Claude-Sonnet-4": claude-sonnet-4
 
 refresh:
   # 标准五段 cron；示例为每小时整点刷新。

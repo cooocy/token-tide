@@ -256,7 +256,7 @@ def test_overview_aggregates_all_history_by_tool_and_model(
         TokenUsageTool.PI: (0, 0),
     }
     assert [
-        (item.normalize_model, item.event_count, item.total_tokens)
+        (item.model, item.event_count, item.total_tokens)
         for item in overview.models
     ] == [
         ("gpt-5", 1, 100),
@@ -333,7 +333,7 @@ def test_summary_aggregates_tools_models_and_local_calendar_days(
     assert summary.timeline[0].tools[TokenUsageTool.CODEX] == 100
     assert summary.timeline[1].tools[TokenUsageTool.CLAUDE] == 45
     assert summary.timeline[1].total_tokens == 45
-    assert [model.normalize_model for model in summary.models] == [
+    assert [model.model for model in summary.models] == [
         "gpt-5",
         "claude-sonnet-4",
     ]
@@ -343,6 +343,31 @@ def test_summary_aggregates_tools_models_and_local_calendar_days(
         TokenUsageTool.OPENCODE: 0,
         TokenUsageTool.PI: 0,
     }
+
+
+def test_summary_uses_database_aggregates_instead_of_loading_events(
+    service: tuple[TokenUsageService, sessionmaker[Session]],
+) -> None:
+    usage_service, _ = service
+    usage_service.ingest(
+        TokenUsageTool.CODEX,
+        TokenUsageBatchInput(events=[event()], next_cursor={"version": 1}),
+    )
+
+    with patch.object(
+        Session,
+        "scalars",
+        side_effect=AssertionError("summary must not load event models"),
+    ):
+        summary = usage_service.summary(
+            tool=None,
+            start_time=datetime(2026, 7, 30, 0, tzinfo=UTC),
+            end_time=datetime(2026, 7, 31, 0, tzinfo=UTC),
+            timezone_offset_minutes=0,
+        )
+
+    assert summary.totals.event_count == 1
+    assert summary.totals.total_tokens == 15
 
 
 def test_summary_filters_one_tool_and_keeps_zero_days(
@@ -571,10 +596,17 @@ def test_failed_commit_does_not_persist_event_or_checkpoint(
         assert session.scalar(select(TokenUsageCheckpointModel)) is None
 
 
-def test_overview_and_summary_merge_model_name_variants(
+def test_overview_and_summary_apply_model_mapping_after_database_grouping(
     service: tuple[TokenUsageService, sessionmaker[Session]],
 ) -> None:
-    usage_service, factory = service
+    _, factory = service
+    usage_service = TokenUsageService(
+        factory,
+        {
+            "claude-sonnet-4-20250514": "claude-sonnet-4",
+            "Claude-Sonnet-4": "claude-sonnet-4",
+        },
+    )
     usage_service.ingest(
         TokenUsageTool.CODEX,
         TokenUsageBatchInput(
@@ -589,14 +621,20 @@ def test_overview_and_summary_merge_model_name_variants(
                     model="Claude-Sonnet-4",
                     total_tokens=40,
                 ),
+                event(
+                    source_event_id="c" * 64,
+                    model="CLAUDE-SONNET-4",
+                    total_tokens=20,
+                ),
             ],
             next_cursor={"version": 1},
         ),
     )
 
     overview = usage_service.overview()
-    assert [model.normalize_model for model in overview.models] == [
+    assert [model.model for model in overview.models] == [
         "claude-sonnet-4",
+        "CLAUDE-SONNET-4",
     ]
     assert overview.models[0].event_count == 2
     assert overview.models[0].total_tokens == 140
@@ -607,8 +645,9 @@ def test_overview_and_summary_merge_model_name_variants(
         end_time=datetime(2026, 7, 30, 23, tzinfo=UTC),
         timezone_offset_minutes=0,
     )
-    assert [model.normalize_model for model in summary.models] == [
+    assert [model.model for model in summary.models] == [
         "claude-sonnet-4",
+        "CLAUDE-SONNET-4",
     ]
     assert summary.models[0].event_count == 2
     assert summary.models[0].total_tokens == 140
@@ -618,5 +657,5 @@ def test_overview_and_summary_merge_model_name_variants(
         assert {row.model for row in stored} == {
             "claude-sonnet-4-20250514",
             "Claude-Sonnet-4",
+            "CLAUDE-SONNET-4",
         }
-        assert {row.normalize_model for row in stored} == {"claude-sonnet-4"}

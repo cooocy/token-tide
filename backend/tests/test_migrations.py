@@ -275,3 +275,80 @@ def test_normalize_model_migration_backfills_existing_rows() -> None:
     assert rows[0].normalize_model == "claude-sonnet-4"
     assert rows[1].model == "GPT-5"
     assert rows[1].normalize_model == "gpt-5"
+
+
+def test_remove_normalize_model_migration_drops_and_restores_column_offline() -> None:
+    revision = importlib.import_module(
+        "migrations.versions.202608281234_remove_token_usage_normalize_model"
+    )
+    upgrade_output = StringIO()
+    context = MigrationContext.configure(
+        dialect_name="mysql",
+        opts={"as_sql": True, "output_buffer": upgrade_output},
+    )
+
+    with Operations.context(context):
+        revision.upgrade()
+
+    assert "DROP COLUMN normalize_model" in upgrade_output.getvalue()
+
+    downgrade_output = StringIO()
+    downgrade_context = MigrationContext.configure(
+        dialect_name="mysql",
+        opts={"as_sql": True, "output_buffer": downgrade_output},
+    )
+    with Operations.context(downgrade_context):
+        revision.downgrade()
+
+    sql = downgrade_output.getvalue()
+    assert "ADD COLUMN normalize_model" in sql
+    assert "NOT NULL" in sql
+
+
+def test_remove_normalize_model_migration_preserves_raw_model() -> None:
+    revision = importlib.import_module(
+        "migrations.versions.202608281234_remove_token_usage_normalize_model"
+    )
+    engine = create_engine("sqlite://", future=True)
+    with engine.connect() as conn:
+        conn.execute(
+            sa.text(
+                "CREATE TABLE token_usage_event ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "model VARCHAR(255) NOT NULL, "
+                "normalize_model VARCHAR(255) NOT NULL)"
+            )
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO token_usage_event (model, normalize_model) "
+                "VALUES ('anthropic/Claude-Sonnet-4-20250514', 'claude-sonnet-4')"
+            )
+        )
+        conn.commit()
+
+        migration_context = MigrationContext.configure(conn)
+        with Operations.context(migration_context):
+            revision.upgrade()
+        conn.commit()
+
+        columns = {
+            column["name"]
+            for column in sa.inspect(conn).get_columns("token_usage_event")
+        }
+        stored_model = conn.execute(
+            sa.text("SELECT model FROM token_usage_event")
+        ).scalar_one()
+
+        assert columns == {"id", "model"}
+        assert stored_model == "anthropic/Claude-Sonnet-4-20250514"
+
+        with Operations.context(migration_context):
+            revision.downgrade()
+        conn.commit()
+        restored = conn.execute(
+            sa.text("SELECT model, normalize_model FROM token_usage_event")
+        ).one()
+
+    assert restored.model == "anthropic/Claude-Sonnet-4-20250514"
+    assert restored.normalize_model == "claude-sonnet-4"

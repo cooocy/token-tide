@@ -23,7 +23,7 @@ export interface TokenUsageDay {
 }
 
 export interface TokenUsageModelSummary {
-  normalize_model: string;
+  model: string;
   event_count: number;
   total_tokens: number;
 }
@@ -76,59 +76,22 @@ export interface TokenUsageCalendarQuery {
   timezone: string;
 }
 
-function aggregateModelUsage<T extends { models: TokenUsageModelSummary[] }>(
-  usage: T,
-): T {
-  const modelsByKey = new Map<
-    string,
-    TokenUsageModelSummary & { firstIndex: number }
-  >();
-  usage.models.forEach((model, index) => {
-    const existingModel = modelsByKey.get(model.normalize_model);
-    if (existingModel) {
-      existingModel.event_count += model.event_count;
-      existingModel.total_tokens += model.total_tokens;
-      return;
-    }
-    modelsByKey.set(model.normalize_model, {
-      ...model,
-      firstIndex: index,
-    });
-  });
-
-  const models = [...modelsByKey.values()]
-    .sort((left, right) => (
-      right.total_tokens - left.total_tokens
-      || left.firstIndex - right.firstIndex
-    ))
-    .map((model) => ({
-      normalize_model: model.normalize_model,
-      event_count: model.event_count,
-      total_tokens: model.total_tokens,
-    }));
-  return { ...usage, models };
-}
-
 export function findTokenUsageSummary(
   query: TokenUsageSummaryQuery,
 ): Promise<TokenUsageSummary> {
-  return client
-    .get<unknown, TokenUsageSummary>('/token-usage/summary', {
-      params: {
-        tool: query.tool,
-        'start-time': query.startTime,
-        'end-time': query.endTime,
-        'timezone-offset-minutes': query.timezoneOffsetMinutes,
-        timezone: query.timezone,
-      },
-    })
-    .then(aggregateModelUsage);
+  return client.get<unknown, TokenUsageSummary>('/token-usage/summary', {
+    params: {
+      tool: query.tool,
+      'start-time': query.startTime,
+      'end-time': query.endTime,
+      'timezone-offset-minutes': query.timezoneOffsetMinutes,
+      timezone: query.timezone,
+    },
+  });
 }
 
 export function findTokenUsageOverview(): Promise<TokenUsageOverview> {
-  return client
-    .get<unknown, TokenUsageOverview>('/token-usage/overview')
-    .then(aggregateModelUsage);
+  return client.get<unknown, TokenUsageOverview>('/token-usage/overview');
 }
 
 export function findTokenUsageCalendar(
