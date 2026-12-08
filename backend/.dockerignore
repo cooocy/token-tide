@@ -1,0 +1,12 @@
+**
+!pyproject.toml
+!alembic.ini
+!token_tide/
+!token_tide/**
+!migrations/
+!migrations/**
+**/.env*
+**/application-*.yaml
+**/__pycache__
+**/*.py[cod]
+**/.DS_Store

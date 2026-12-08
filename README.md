@@ -351,6 +351,29 @@ Service Worker 只预缓存页面外壳和构建产物，不缓存余额、历�
 断网时可以打开已经访问过的应用页面，但数据请求会明确失败，不会把旧数据当作当前
 结果展示。
 
+## GitHub Docker CI
+
+推送到 `main` 时，[Docker CI](.github/workflows/docker-ci.yml) 在 GitHub 托管 Runner 上并行构建并推送后端和前端镜像。此流程不部署应用、不启动容器，也不执行数据库迁移；本地无需安装 Docker。
+
+仓库地址和命名空间由 [`.github/docker-registry.json`](.github/docker-registry.json) 指定。当前发布到阿里云容器镜像服务（ACR）：
+
+```text
+crpi-m1p0mr7c5xdgohrd.cn-shanghai.personal.cr.aliyuncs.com/ns00/token-tide-backend:20261208-a1b2c3d
+crpi-m1p0mr7c5xdgohrd.cn-shanghai.personal.cr.aliyuncs.com/ns00/token-tide-frontend:20261208-a1b2c3d
+```
+
+在 ACR 控制台确认 `ns00` 下已创建这两个仓库，并使用「访问凭证」页面中的镜像登录用户名和固定密码设置下述 Secrets。
+
+标签格式为 `YYYYMMDD-<git-short-sha>`：日期按北京时间（`Asia/Shanghai`）从提交者时间计算，不取工作流运行日期。重跑同一提交会使用相同标签，不发布 `latest`。
+
+- **GHCR**：`host` 为 `ghcr.io`，使用 GitHub Actions 自动提供的 `GITHUB_TOKEN`。如果同名包已存在，请在包的 **Manage Actions access** 中给本仓库授予写权限。
+- **其他仓库**：修改 `host`（例如 `registry.example.com:5000`，不含协议或路径）和 `namespace`（例如 `my-team`）。在仓库的 **Settings → Secrets and variables → Actions** 中添加 `DOCKER_REGISTRY_USERNAME` 和 `DOCKER_REGISTRY_TOKEN`；凭证只用于构建完成后的登录和推送。
+- **Docker Hub**：设置 `host` 为 `docker.io`，`namespace` 为 Docker Hub 用户名或组织名，在上述 Secrets 中填写 Docker Hub 用户名和有推送权限的访问令牌。
+
+后端镜像使用 Python 3.12，将短提交哈希注入 `TOKEN_TIDE_COMMIT`。容器启动时提供 `CONFIGURATION_TAIL` 和所选 Bookstore 的环境变量，并确保数据库可达。容器先执行 `alembic upgrade head`，成功后才启动 `token-tide`；镜像声明的容器端口为 `8080`（`EXPOSE` 不会改变监听端口）。部署镜像时请在远端配置中将 `server.host` 设为 `0.0.0.0`、`server.port` 设为 `8080`；本地配置示例仍使用 `8800`。
+
+前端镜像使用 Node.js 22 和 `pnpm@10.14.0` 构建（当前项目未提交 pnpm 锁文件），由 Nginx 在 `80` 端口提供静态文件，页面路由回退到 `index.html`。镜像构建不读取或复制 `.env*`。前端使用同源 `/api`：部署时让前置反向代理将 `/api` 和 `/api/*` 转发到后端并移除 `/api` 前缀，其余路径转发到前端容器。前端 Nginx 本身不代理 API。
+
 ## 刷新行为
 
 - 后端启动后异步刷新一次全部已启用平台

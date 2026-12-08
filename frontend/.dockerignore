@@ -1,0 +1,14 @@
+**
+!package.json
+!index.html
+!tsconfig.app.json
+!tsconfig.json
+!tsconfig.node.json
+!vite.config.ts
+!nginx.conf
+!public/
+!public/**
+!src/
+!src/**
+**/.env*
+**/.DS_Store
