@@ -21,3 +21,4 @@ frontend/.env.local
 .DS_Store
 .idea/
 .vscode/
+.pi
