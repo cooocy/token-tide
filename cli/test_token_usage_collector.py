@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from cli.token_usage_collector import (
     ScanResult,
+    claude_event,
     scan_claude,
     scan_codex,
     scan_opencode,
@@ -135,6 +136,53 @@ class TokenUsageCollectorTest(unittest.TestCase):
             )
             self.assertNotIn("raw", invalid[0])
             self.assertNotIn("raw", invalid[1])
+
+    def test_claude_synthetic_usage_diagnostics(self) -> None:
+        timestamp = "2026-07-30T01:00:00Z"
+        for message, expected_error in (
+            (
+                {
+                    "model": "<synthetic>",
+                    "usage": {
+                        "input_tokens": 0,
+                        "output_tokens": 0,
+                        "cache_read_input_tokens": 0,
+                        "cache_creation_input_tokens": 0,
+                        "cache_creation": {"ephemeral_5m_input_tokens": 0},
+                    },
+                },
+                None,
+            ),
+            (
+                {"model": "<synthetic>", "usage": {"output_tokens": 1}},
+                "synthetic message has non-zero token usage",
+            ),
+            (
+                {
+                    "model": "<synthetic>",
+                    "usage": {
+                        "cache_creation_input_tokens": 1,
+                        "cache_creation": {"ephemeral_5m_input_tokens": 0},
+                    },
+                },
+                "synthetic message has non-zero token usage",
+            ),
+            ({"usage": {"input_tokens": 0}}, "model is missing"),
+            ({"model": "", "usage": {}}, "model is missing"),
+        ):
+            with self.subTest(message=message):
+                stdout = io.StringIO()
+                with redirect_stdout(stdout):
+                    event = claude_event(
+                        {"timestamp": timestamp, "message": message}, "source", 0
+                    )
+                self.assertIsNone(event)
+                if expected_error is None:
+                    self.assertEqual(stdout.getvalue(), "")
+                else:
+                    self.assertEqual(
+                        json.loads(stdout.getvalue())["error"], expected_error
+                    )
 
     def test_codex_restores_cumulative_usage_baseline(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

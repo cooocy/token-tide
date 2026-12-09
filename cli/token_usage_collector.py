@@ -317,8 +317,8 @@ def claude_event(
         model = message.get("model")
         if occurred_at is None:
             raise ValueError("timestamp must include timezone")
-        if not isinstance(model, str) or not model or model == "<synthetic>":
-            raise ValueError("model is missing or synthetic")
+        if not isinstance(model, str) or not model:
+            raise ValueError("model is missing")
         cache_detail = usage.get("cache_creation")
         if isinstance(cache_detail, dict):
             cache_creation = token_int(
@@ -330,6 +330,11 @@ def claude_event(
         input_tokens = token_int(usage, "input_tokens")
         output_tokens = token_int(usage, "output_tokens")
         cache_read = token_int(usage, "cache_read_input_tokens")
+        total_tokens = input_tokens + output_tokens + cache_creation + cache_read
+        if model == "<synthetic>":
+            if total_tokens != 0 or token_int(usage, "cache_creation_input_tokens") != 0:
+                raise ValueError("synthetic message has non-zero token usage")
+            return None
         message_id = message.get("id")
         identity = (
             ("message", message_id)
@@ -344,7 +349,7 @@ def claude_event(
             output_tokens=output_tokens,
             cache_creation_tokens=cache_creation,
             cache_read_tokens=cache_read,
-            total_tokens=input_tokens + output_tokens + cache_creation + cache_read,
+            total_tokens=total_tokens,
         )
         rank = (
             0 if entry.get("isSidechain") is True else 1,
